@@ -35,6 +35,11 @@ class Settings(BaseSettings):
     )
 
     webhook_secret_encryption_key: SecretStr
+    webhook_max_payload_bytes: int = Field(
+        default=1_048_576,  # 1 MiB
+        ge=1,
+        le=10_485_760,
+    )
 
 
 class MigrationSettings(BaseSettings):
