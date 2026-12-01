@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import (
 )
 from testcontainers.community.postgres import PostgresContainer
 
-from relaymaid.db.models import Membership, Organization, User
+from relaymaid.db.models import Event, Membership, Organization, OutboxMessage, User
 from relaymaid.db.models.webhook import WebhookEndpoint
 from relaymaid.main import create_app
 from relaymaid.security.webhook_secrets import WebhookSecretManager
@@ -118,6 +118,8 @@ async def client(
         yield client
 
     async with session_factory.begin() as session:
+        await session.execute(delete(OutboxMessage))
+        await session.execute(delete(Event))
         await session.execute(delete(WebhookEndpoint))
         await session.execute(delete(Membership))
         await session.execute(delete(User))
@@ -148,10 +150,28 @@ async def app_db_engine(
                 "TO relaymaid_app"
             )
         )
-        for table in ("organizations", "memberships"):
+        for table in (
+            "organizations",
+            "memberships",
+            "webhook_endpoints",
+            "events",
+            "outbox_messages",
+        ):
             await connection.execute(
                 text(f"ALTER TABLE {table} OWNER TO relaymaid_migrator")
             )
+        await connection.execute(
+            text(
+                "ALTER FUNCTION public.relaymaid_resolve_webhook_endpoint(uuid) "
+                "OWNER TO relaymaid_migrator"
+            )
+        )
+        await connection.execute(
+            text(
+                "GRANT EXECUTE ON FUNCTION "
+                "public.relaymaid_resolve_webhook_endpoint(uuid) TO relaymaid_app"
+            )
+        )
     engine = create_async_engine(
         db_engine.url.set(username="relaymaid_app", password="test_app_password"),
         pool_size=1,
